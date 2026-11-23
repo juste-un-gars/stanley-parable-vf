@@ -31,6 +31,19 @@
 | `serveur.py` | Serveur FastAPI (environnement CosyVoice) |
 | `static\` | Interface : `index.html`, `app.js`, `style.css`, `capture-worklet.js` |
 
+## Dépôt GitHub
+
+- **https://github.com/juste-un-gars/stanley-parable-vf** (public, créé le 2026-11-23), branche `main`.
+- Contenu : code, studio, mod, docs, voix de référence. Environ 47 fichiers, 1,5 Mo.
+- **Exclus par `.gitignore`** :
+  - données du jeu (export AssetRipper, `SousTitres_FR\`, `Analyse_EN\`) ;
+  - enregistrements (`Mes_enregistrements\`, `Studio_donnees\`, `Test_Voix\`, `Voix_FR\`) ;
+  - environnements, CosyVoice et modèles ;
+  - produits de compilation (`Mod_build\Mods\`, `Mod_build\UserLibs\`) ;
+  - journaux.
+- Les commits de ce dépôt utilisent l'adresse anonyme GitHub (`…@users.noreply.github.com`), réglée **localement** (`git config user.email`) pour ne pas publier l'adresse personnelle.
+- Le mod prêt à jouer (le `.zip` de `Mod_build\`) est à publier dans les *Releases*.
+
 ## Mod et export
 
 | Fichier | Rôle |

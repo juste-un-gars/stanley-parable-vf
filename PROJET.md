@@ -22,6 +22,7 @@ gratuitement le résultat sous forme de mod.
 - ✅ MelonLoader 0.7.3 installé ; **mod StanleyVF** écrit, compilé et installé avec les 15 voix de l'intro.
 - ✅ **Testé en jeu : l'intro est en français** (journal : 14 répliques remplacées, Intro_1_00 → Intro_2_06). Lecture des sous-titres JSON corrigée (StanleyVF 0.1.1).
 - ✅ Guide complet de réutilisation et LISEZMOI pour les joueurs (`Mod_build\LISEZMOI.txt`).
+- ✅ Dépôt GitHub public : https://github.com/juste-un-gars/stanley-parable-vf (outils et docs, sans fichiers du jeu).
 - ⏳ V2 du studio (partie 2) : relecture synchronisée avec la bande, déplacement des mots sur la bande.
 - ⏳ Plus tard : génération IA en masse (à adapter à CosyVoice3), export, réintégration dans le jeu.
 
