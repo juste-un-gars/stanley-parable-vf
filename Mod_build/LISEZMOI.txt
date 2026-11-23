@@ -32,6 +32,7 @@ Les répliques qui ne sont pas encore doublées restent en anglais.
 
 CRÉDITS ET LICENCES
 -------------------
+- Mod StanleyVF et outils : licence MIT — https://github.com/juste-un-gars/stanley-parable-vf
 - The Stanley Parable: Ultra Deluxe et sa traduction française officielle : Crows Crows Crows.
   Ce mod n'est ni officiel ni approuvé par Crows Crows Crows. Il nécessite une copie légale du jeu.
 - Voix du narrateur : voix artificielle inventée (Qwen3-TTS VoiceDesign, Apache 2.0) — aucun comédien cloné ;

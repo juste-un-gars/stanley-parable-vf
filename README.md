@@ -25,6 +25,12 @@ Moteur de conversion et de synthèse : Fun-CosyVoice3. Ces deux modèles sont so
 - Les modèles d'IA, les environnements Python et le dépôt CosyVoice, qui se téléchargent séparément (voir le guide).
 - Les enregistrements et les voix produites. Le mod prêt à jouer sera publié dans les *Releases*.
 
+## Licence
+
+Le code et la documentation de ce dépôt sont sous **licence MIT** (voir [LICENSE](LICENSE)).
+Cette licence ne couvre **pas** le jeu, ses voix ni ses textes, qui appartiennent à leurs auteurs.
+Les outils tiers gardent leur propre licence : CosyVoice3 et Qwen3-TTS (Apache 2.0), NVorbis (MIT), MelonLoader (Apache 2.0).
+
 ## Avertissement
 
 Projet de fan, **non officiel**, sans lien avec Crows Crows Crows. *The Stanley Parable: Ultra Deluxe* et sa

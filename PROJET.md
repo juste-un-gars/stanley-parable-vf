@@ -53,6 +53,7 @@ gratuitement le résultat sous forme de mod.
 | 2026-11-23 | Étirement rubberband rejeté (écho) | [04](docs/04_timing.md) |
 | 2026-11-23 | CosyVoice3 retenu à la place de Qwen (plus vivant) | [03](docs/03_synthese_vocale.md) |
 | 2026-11-23 | Conversion de voix : garder l'intonation enregistrée (« direct ») | [05](docs/05_conversion_voix.md) |
+| 2026-11-23 | Dépôt GitHub public sous licence MIT (code et docs ; ni le jeu, ni ses voix, ni ses textes) | [08](docs/08_outils_et_dossiers.md) |
 | 2026-11-23 | Réintégration par un mod MelonLoader (StanleyVF) sans modifier les fichiers du jeu ; voix en Ogg Vorbis au volume de l'anglais | [09](docs/09_reintegration_jeu.md) |
 | 2026-11-23 | Studio V2 (partie 1) : conversion au clic, version IA avec émotion, version finale = prise, conversion ou IA | [06](docs/06_studio_enregistrement.md) |
 | 2026-11-23 | Studio : coupe automatique de la fin des prises (détection robuste au bruit de fond, original gardé) | [06](docs/06_studio_enregistrement.md) |
