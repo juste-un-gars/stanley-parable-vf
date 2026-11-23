@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Mod MelonLoader : doublage français de The Stanley Parable: Ultra Deluxe.
+       Compiler : dotnet build -c Release   (la DLL va dans ..\Mod_build\Mods\StanleyVF.dll)
+       Mod_build a la même structure que le dossier du jeu : Mods\StanleyVF.dll, Mods\StanleyVF\voix\, UserLibs\NVorbis.dll -->
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <AssemblyName>StanleyVF</AssemblyName>
+    <RootNamespace>StanleyVF</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <OutputPath>..\Mod_build\Mods\</OutputPath>
+    <DebugType>none</DebugType>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <JeuDir>D:\JEUX\Steam\steamapps\common\The Stanley Parable Ultra Deluxe</JeuDir>
+    <Managed>$(JeuDir)\The Stanley Parable Ultra Deluxe_Data\Managed</Managed>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="MelonLoader"><HintPath>$(JeuDir)\MelonLoader\net35\MelonLoader.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="0Harmony"><HintPath>$(JeuDir)\MelonLoader\net35\0Harmony.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Assembly-CSharp"><HintPath>$(Managed)\Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine"><HintPath>$(Managed)\UnityEngine.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(Managed)\UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.AudioModule"><HintPath>$(Managed)\UnityEngine.AudioModule.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Décodage Ogg Vorbis en C# pur (licence MIT), copié dans le dossier du mod -->
+    <PackageReference Include="NVorbis" Version="0.8.6" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "studio",
+      "runtimeExecutable": "D:\\SousTitresSTANLEY\\outil_tts\\cosyvoice\\.venv\\Scripts\\python.exe",
+      "runtimeArgs": ["D:\\SousTitresSTANLEY\\studio\\serveur.py"],
+      "port": 8765
+    }
+  ]
+}

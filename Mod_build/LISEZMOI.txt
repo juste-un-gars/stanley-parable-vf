@@ -1,0 +1,40 @@
+STANLEY VF — doublage français (non officiel) de The Stanley Parable: Ultra Deluxe
+=================================================================================
+
+Mod de fan : le narrateur parle français. Nécessite le jeu (version Steam) et MelonLoader.
+Aucun fichier du jeu n'est modifié ni fourni : le mod ajoute seulement ses propres fichiers.
+
+INSTALLATION
+------------
+1. Installer MelonLoader (0.7.3 ou plus récent) sur le jeu :
+   https://github.com/LavaGang/MelonLoader  (page "Releases" -> installeur)
+   Choisir "The Stanley Parable Ultra Deluxe.exe" puis "Install".
+2. Décompresser cette archive DANS le dossier du jeu
+   (ex. ...\steamapps\common\The Stanley Parable Ultra Deluxe\).
+   On doit obtenir :
+     Mods\StanleyVF.dll
+     Mods\StanleyVF\voix\voice_*.ogg
+     Mods\StanleyVF\sous_titres_fr.json
+     UserLibs\NVorbis.dll
+3. Lancer le jeu normalement (une console MelonLoader s'ouvre à côté : c'est normal).
+   Pour les sous-titres adaptés au doublage, mettre le jeu en français.
+
+OPTIONS (UserData\MelonPreferences.cfg, section [StanleyVF], après un premier lancement)
+  VoixFrancaises     = true / false   (voix françaises)
+  SousTitresModifies = true / false   (sous-titres ajustés au doublage)
+  JournalDetaille    = true / false   (une ligne par réplique dans MelonLoader\Latest.log)
+
+DÉSINSTALLATION
+  Supprimer Mods\StanleyVF.dll et le dossier Mods\StanleyVF\
+  (et UserLibs\NVorbis.dll si aucun autre mod ne s'en sert).
+
+Les répliques qui ne sont pas encore doublées restent en anglais.
+
+CRÉDITS ET LICENCES
+-------------------
+- The Stanley Parable: Ultra Deluxe et sa traduction française officielle : Crows Crows Crows.
+  Ce mod n'est ni officiel ni approuvé par Crows Crows Crows. Il nécessite une copie légale du jeu.
+- Voix du narrateur : voix artificielle inventée (Qwen3-TTS VoiceDesign, Apache 2.0) — aucun comédien cloné ;
+  conversion et synthèse : Fun-CosyVoice3 (Apache 2.0).
+- NVorbis (décodage Ogg Vorbis) — licence MIT — https://github.com/NVorbis/NVorbis
+- MelonLoader — licence Apache 2.0 — https://github.com/LavaGang/MelonLoader

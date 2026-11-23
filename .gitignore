@@ -1,0 +1,29 @@
+# ---- Données du jeu (jamais publiées : chacun les extrait de sa propre copie du jeu)
+AssetRipper_export_*/
+SousTitres_FR/
+Analyse_EN/
+Voix_FR/
+
+# ---- Enregistrements et données personnelles du studio
+Mes_enregistrements/
+Studio_donnees/
+Test_Voix/
+
+# ---- Environnements, dépôts tiers, modèles (gros : voir docs/GUIDE_REUTILISATION.md)
+outil_tts/.venv/
+outil_tts/cosyvoice/
+outil_tts/modeles/
+**/__pycache__/
+*.pyc
+
+# ---- Produits de compilation / export du mod (diffusés via les "Releases" GitHub)
+mod_stanley_vf/bin/
+mod_stanley_vf/obj/
+Mod_build/Mods/
+Mod_build/UserLibs/
+*.pdb
+
+# ---- Journaux et fichiers locaux
+*.log
+outil_tts/test_log.txt
+.claude/settings.local.json
