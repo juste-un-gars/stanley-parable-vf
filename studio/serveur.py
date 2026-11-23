@@ -9,6 +9,7 @@ Données :
                   Studio_donnees\\prises\\<réplique>\\prise_XXX.wav (+ prise_XXX_brut.wav = original avant coupe)
                   Studio_donnees\\versions\\<réplique>\\conversion_priseN_XXX.wav / ia_<émotion>_XXX.wav
                   Studio_donnees\\corbeille\\ (prises et versions supprimées : récupérables)
+                  Studio_donnees\\voix\\v<id>\\reference.wav/.txt (+ tests\\) : bibliothèque des voix du narrateur
 """
 import csv, io, json, os, re, shutil, sqlite3, sys, time, wave
 from contextlib import closing
@@ -28,8 +29,11 @@ VERSIONS = os.path.join(DONNEES, "versions")
 OUTIL_TTS = os.path.join(PROJET, "outil_tts")
 REPO_COSY = os.path.join(OUTIL_TTS, "cosyvoice")
 MODELE_COSY = os.path.join(OUTIL_TTS, "modeles", "Fun-CosyVoice3-0.5B")
-REF_WAV = os.path.join(OUTIL_TTS, "voix_reference", "narrateur_FR.wav")
-REF_TXT = os.path.join(OUTIL_TTS, "voix_reference", "narrateur_FR.txt")
+REF_WAV_ORIGINE = os.path.join(OUTIL_TTS, "voix_reference", "narrateur_FR.wav")   # voix « design_A » d'origine
+REF_TXT_ORIGINE = os.path.join(OUTIL_TTS, "voix_reference", "narrateur_FR.txt")
+PYTHON_QWEN = os.path.join(OUTIL_TTS, ".venv", "Scripts", "python.exe")
+SCRIPT_CREER_VOIX = os.path.join(OUTIL_TTS, "creer_voix.py")
+BIBLIO_VOIX = os.path.join(DONNEES, "voix")
 CORBEILLE = os.path.join(DONNEES, "corbeille")
 BASE = os.path.join(DONNEES, "studio.sqlite")
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -88,6 +92,43 @@ with closing(db()) as c:
     if "finale" not in cols:            # V2 : la version finale peut être une prise ou une version ('prise:6', 'version:3')
         c.execute("ALTER TABLE replique ADD COLUMN finale TEXT")
         c.execute("UPDATE replique SET finale = 'prise:' || prise_finale WHERE prise_finale IS NOT NULL")
+    # Bibliothèque de voix : la voix « active » sert à toutes les conversions et versions IA
+    c.executescript("""
+    CREATE TABLE IF NOT EXISTS voix (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nom TEXT NOT NULL,
+        description TEXT,               -- description donnée à VoiceDesign (voix inventée, jamais clonée)
+        graine INTEGER,
+        cree_le TEXT NOT NULL,
+        note TEXT
+    );
+    CREATE TABLE IF NOT EXISTS voix_test (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        voix_id INTEGER NOT NULL,
+        nom TEXT NOT NULL,              -- réplique témoin
+        type TEXT NOT NULL,             -- 'conversion' ou 'ia'
+        emotion TEXT,
+        fichier TEXT NOT NULL,
+        duree REAL,
+        fin_parole REAL
+    );
+    CREATE TABLE IF NOT EXISTS reglage (cle TEXT PRIMARY KEY, valeur TEXT);
+    """)
+    if "voix_id" not in [r[1] for r in c.execute("PRAGMA table_info(version)")]:
+        c.execute("ALTER TABLE version ADD COLUMN voix_id INTEGER")
+    if not c.execute("SELECT 1 FROM voix").fetchone():
+        # première fois : la voix d'origine (design_A) devient la voix n°1 et la voix active
+        d = os.path.join(BIBLIO_VOIX, "v1")
+        os.makedirs(d, exist_ok=True)
+        shutil.copy2(REF_WAV_ORIGINE, os.path.join(d, "reference.wav"))
+        shutil.copy2(REF_TXT_ORIGINE, os.path.join(d, "reference.txt"))
+        c.execute("INSERT INTO voix (id, nom, description, cree_le, note) VALUES (1, ?, ?, ?, ?)",
+                  ("design_A (voix d'origine)",
+                   "Voix d'homme d'une cinquantaine d'années, très grave et chaude, posée et élégante, ton de narrateur "
+                   "de documentaire, légèrement ironique et pince-sans-rire, diction claire.",
+                   time.strftime("%Y-%m-%d %H:%M:%S"), ""))
+        c.execute("INSERT OR REPLACE INTO reglage VALUES ('voix_active', '1')")
+    c.execute("UPDATE version SET voix_id = 1 WHERE voix_id IS NULL")   # versions faites avant la bibliothèque
     c.commit()
 
 
@@ -306,7 +347,8 @@ def detail(nom: str):
         e = etat_ligne(c, nom)
         prises = [dict(p) for p in c.execute("SELECT * FROM prise WHERE nom=? ORDER BY id", (nom,))]
         versions = [dict(v) for v in c.execute("SELECT * FROM version WHERE nom=? ORDER BY id", (nom,))]
-    brut = e["texte_fr_modifie"] if e["texte_fr_modifie"] is not None else rep["fr_officiel"]
+        active = voix_active(c)
+    brut =e["texte_fr_modifie"] if e["texte_fr_modifie"] is not None else rep["fr_officiel"]
     i = ORDRE.index(nom)
     return {
         "nom": nom, "cle": rep["cle"], "scene": rep["scene"], "motifs": rep["motifs"], "didascalies": rep["didascalies"],
@@ -315,6 +357,7 @@ def detail(nom: str):
         "fr_brut": brut, "fr_segments": segments(brut), "modifie": e["texte_fr_modifie"] is not None, "modifie_le": e["modifie_le"],
         "estimation_fr": estimer_duree(brut), "duree_en": duree_en(rep), "fin_parole_en": fin_parole_en(rep),
         "fiche": rep["fiche"], "notes": e["notes"] or "", "finale": e["finale"], "prises": prises, "versions": versions,
+        "voix_active": active["id"], "voix_active_nom": active["nom"],
         "precedente": ORDRE[i - 1] if i > 0 else None, "suivante": ORDRE[i + 1] if i + 1 < len(ORDRE) else None,
     }
 
@@ -474,7 +517,80 @@ def moteur():
     return _moteur["cv"]
 
 
-def _sauver_version(c, nom, type_, wav, sr, prise_id=None, emotion=None, vitesse=None, texte=None):
+def voix_active(c):
+    """La voix du narrateur utilisée pour toutes les conversions et versions IA."""
+    r = c.execute("SELECT valeur FROM reglage WHERE cle='voix_active'").fetchone()
+    v = c.execute("SELECT * FROM voix WHERE id=?", (int(r["valeur"]) if r else 1,)).fetchone()
+    return dict(v)
+
+
+def ref_voix(vid):
+    d = os.path.join(BIBLIO_VOIX, f"v{vid}")
+    return os.path.join(d, "reference.wav"), open(os.path.join(d, "reference.txt"), encoding="utf-8").read().strip()
+
+
+def decharger_moteur():
+    """Libère la mémoire graphique de CosyVoice (avant de lancer Qwen pour créer des voix)."""
+    if _moteur["cv"] is not None:
+        import gc, torch
+        _moteur["cv"] = None
+        gc.collect()
+        torch.cuda.empty_cache()
+        print("CosyVoice3 déchargé.", flush=True)
+
+
+def _convertir_wav(src, ref_wav):
+    """Fichier audio (ta voix) -> voix de référence, intonation conservée. Retourne (wav numpy, sr)."""
+    import subprocess, tempfile, torch
+    with _verrou_gpu:
+        cv = moteur()
+        with tempfile.TemporaryDirectory() as d:
+            s16 = os.path.join(d, "source_16k.wav")       # même préparation que convertir_voix.py (volume normalisé)
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", src, "-ac", "1", "-ar", "16000",
+                            "-af", "loudnorm=I=-20:TP=-2", s16], check=True)
+            out = torch.cat([o["tts_speech"] for o in cv.inference_vc(s16, ref_wav, stream=False)], dim=1)
+        return out.squeeze(0).cpu().numpy(), cv.sample_rate
+
+
+def _synthese_ia(brut, emotion, cible, ref_wav, ref_txt):
+    """Synthèse CosyVoice3 ; vitesse ajustée (4 essais max) pour viser la durée cible. Retourne (wav, sr, vitesse)."""
+    import torch
+    if OUTIL_TTS not in sys.path:
+        sys.path.insert(0, OUTIL_TTS)
+    from texte_tts import nettoyer_brut
+    texte = nettoyer_brut(brut)
+    if not texte:
+        raise HTTPException(400, "Pas de texte à dire")
+    with _verrou_gpu:
+        cv = moteur()
+        sr = cv.sample_rate
+
+        def gen(vitesse):
+            if EMOTIONS[emotion]:
+                it = cv.inference_instruct2(texte, EMOTIONS[emotion], ref_wav, stream=False, speed=vitesse, text_frontend=False)
+            else:
+                it = cv.inference_zero_shot(texte, f"You are a helpful assistant.<|endofprompt|>{ref_txt}", ref_wav,
+                                            stream=False, speed=vitesse, text_frontend=False)
+            return torch.cat([o["tts_speech"] for o in it], dim=1).squeeze(0).cpu().numpy()
+
+        essais, vitesse = [], 1.0
+        for _ in range(4):
+            try:
+                wav = gen(vitesse)
+            except RuntimeError:          # prise vide du modèle : on recommence
+                continue
+            d = len(wav) / sr
+            essais.append((abs(d - cible), vitesse, wav))
+            if abs(d - cible) / cible < 0.05:
+                break
+            vitesse = min(max(vitesse * d / cible, VITESSE_MIN), VITESSE_MAX)
+        if not essais:
+            raise HTTPException(500, "Le modèle n'a rien produit (4 essais)")
+        _, vitesse, wav = min(essais, key=lambda e: e[0])
+    return wav, sr, round(vitesse, 3)
+
+
+def _sauver_version(c, nom, type_, wav, sr, prise_id=None, emotion=None, vitesse=None, texte=None, voix_id=None):
     import soundfile as sf
     dossier = os.path.join(VERSIONS, nom)
     os.makedirs(dossier, exist_ok=True)
@@ -485,10 +601,10 @@ def _sauver_version(c, nom, type_, wav, sr, prise_id=None, emotion=None, vitesse
     f = os.path.join(dossier, f"{base}_{k:03d}.wav")
     sf.write(f, wav, sr, subtype="PCM_16")
     debut, fin = parole_prise(wav.astype(np.float32), sr)
-    cur = c.execute("""INSERT INTO version (nom, type, prise_id, emotion, vitesse, fichier, cree_le, duree, debut_parole, fin_parole, texte_fr)
-                       VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+    cur = c.execute("""INSERT INTO version (nom, type, prise_id, emotion, vitesse, fichier, cree_le, duree, debut_parole, fin_parole, texte_fr, voix_id)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (nom, type_, prise_id, emotion, vitesse, os.path.relpath(f, DONNEES), time.strftime("%Y-%m-%d %H:%M:%S"),
-                     round(len(wav) / sr, 3), debut, fin, texte))
+                     round(len(wav) / sr, 3), debut, fin, texte, voix_id))
     c.commit()
     return dict(c.execute("SELECT * FROM version WHERE id=?", (cur.lastrowid,)).fetchone())
 
@@ -511,7 +627,10 @@ def _supprimer_version(c, vid):
 @app.post("/api/prise/{pid}/convertir")
 def convertir_prise(pid: int):
     """Ta prise -> voix du narrateur (conversion directe : ton intonation est conservée). Remplace la conversion précédente."""
-    import torch
+    return _convertir_et_remplacer(pid)
+
+
+def _convertir_et_remplacer(pid):
     with closing(db()) as c:
         p = c.execute("SELECT * FROM prise WHERE id=?", (pid,)).fetchone()
         if not p:
@@ -519,22 +638,15 @@ def convertir_prise(pid: int):
         src = os.path.join(DONNEES, p["fichier"])
         if (p["duree"] or 0) > 29.5:
             raise HTTPException(400, "Prise de plus de 30 s : trop longue pour la conversion (à découper)")
-    with _verrou_gpu:
-        cv = moteur()
-        import tempfile
-        with tempfile.TemporaryDirectory() as d:
-            s16 = os.path.join(d, "source_16k.wav")       # même préparation que convertir_voix.py (volume normalisé)
-            import subprocess
-            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", src, "-ac", "1", "-ar", "16000",
-                            "-af", "loudnorm=I=-20:TP=-2", s16], check=True)
-            out = torch.cat([o["tts_speech"] for o in cv.inference_vc(s16, REF_WAV, stream=False)], dim=1)
-    wav = out.squeeze(0).cpu().numpy()
+        vid = voix_active(c)["id"]
+    ref_wav, _ = ref_voix(vid)
+    wav, sr = _convertir_wav(src, ref_wav)
     with closing(db()) as c:
         anciennes = [v["id"] for v in c.execute("SELECT id FROM version WHERE prise_id=?", (pid,)).fetchall()]
         ancienne_finale = etat_ligne(c, p["nom"])["finale"] in {f"version:{i}" for i in anciennes}
         for i in anciennes:
             _supprimer_version(c, i)
-        v = _sauver_version(c, p["nom"], "conversion", wav, cv.sample_rate, prise_id=pid, texte=p["texte_fr"])
+        v = _sauver_version(c, p["nom"], "conversion", wav, sr, prise_id=pid, texte=p["texte_fr"], voix_id=vid)
         if ancienne_finale:
             maj_etat(c, p["nom"], finale=f"version:{v['id']}")
     return v
@@ -555,44 +667,12 @@ async def generer_ia(nom: str, request: Request):
 
 
 def _generer_ia(nom, rep, brut, emotion):
-    import torch
-    if OUTIL_TTS not in sys.path:
-        sys.path.insert(0, OUTIL_TTS)
-    from texte_tts import nettoyer_brut
-    texte = nettoyer_brut(brut)
-    if not texte:
-        raise HTTPException(400, "Pas de texte à dire")
-    cible = duree_en(rep) or 5.0
-    ref_txt = open(REF_TXT, encoding="utf-8").read().strip()
-    with _verrou_gpu:
-        cv = moteur()
-        sr = cv.sample_rate
-
-        def gen(vitesse):
-            if EMOTIONS[emotion]:
-                it = cv.inference_instruct2(texte, EMOTIONS[emotion], REF_WAV, stream=False, speed=vitesse, text_frontend=False)
-            else:
-                it = cv.inference_zero_shot(texte, f"You are a helpful assistant.<|endofprompt|>{ref_txt}", REF_WAV,
-                                            stream=False, speed=vitesse, text_frontend=False)
-            return torch.cat([o["tts_speech"] for o in it], dim=1).squeeze(0).cpu().numpy()
-
-        essais, vitesse = [], 1.0
-        for _ in range(4):
-            try:
-                wav = gen(vitesse)
-            except RuntimeError:          # prise vide du modèle : on recommence
-                continue
-            d = len(wav) / sr
-            essais.append((abs(d - cible), vitesse, wav))
-            if abs(d - cible) / cible < 0.05:
-                break
-            vitesse = min(max(vitesse * d / cible, VITESSE_MIN), VITESSE_MAX)
-        if not essais:
-            raise HTTPException(500, "Le modèle n'a rien produit (4 essais)")
-        _, vitesse, wav = min(essais, key=lambda e: e[0])
     with closing(db()) as c:
-        return _sauver_version(c, nom, "ia", wav, sr, emotion=emotion, vitesse=round(vitesse, 3), texte=brut)
-
+        vid = voix_active(c)["id"]
+    ref_wav, ref_txt = ref_voix(vid)
+    wav, sr, vitesse = _synthese_ia(brut, emotion, duree_en(rep) or 5.0, ref_wav, ref_txt)
+    with closing(db()) as c:
+        return _sauver_version(c, nom, "ia", wav, sr, emotion=emotion, vitesse=vitesse, texte=brut, voix_id=vid)
 
 @app.get("/audio/version/{vid}")
 def audio_version(vid: int):
@@ -610,6 +690,325 @@ def supprimer_version(vid: int):
             raise HTTPException(404)
         _supprimer_version(c, vid)
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- bibliothèque de voix (page « Voix »)
+# Voix candidates INVENTÉES par description (Qwen3-TTS VoiceDesign, script outil_tts\creer_voix.py), testées sur des
+# répliques témoins, puis choisies pour tout le projet. Jamais d'import de voix existante (pas de clonage).
+TESTS_IA = [   # (réplique témoin, émotion) : calme et ironique, en colère, enjoué, posé
+    ("voice_Countdown_07", "neutre"),
+    ("voice_Con1-3_00", "colere"),
+    ("voice_Broomcloset_1_extrabucket_part5_00", "joyeux"),
+    ("voice_Apartment_1_02", "doux"),
+]
+TESTS_CONVERSION = ["voice_Intro_1_00", "voice_Intro_2_06"]   # tes prises (celle validée, sinon la dernière)
+SECONDES_PAR_VERSION = 18                                       # estimation affichée avant « Tout refaire »
+
+_taches, _verrou_taches = {}, threading.Lock()
+
+
+def lancer_tache(type_, fonction, *args):
+    """Lance un travail long en arrière-plan ; la page suit sa progression via /api/tache/<id>."""
+    with _verrou_taches:
+        tid = max(_taches, default=0) + 1
+        _taches[tid] = {"id": tid, "type": type_, "etat": "en_cours", "fait": 0, "total": 0, "message": "En attente…",
+                        "debut": time.time()}
+    t = _taches[tid]
+
+    def maj(fait=None, total=None, message=None):
+        if fait is not None: t["fait"] = fait
+        if total is not None: t["total"] = total
+        if message is not None: t["message"] = message
+
+    def corps():
+        try:
+            fonction(maj, *args)
+            t["etat"] = "fini"
+        except Exception as e:                      # l'erreur est montrée sur la page
+            t["etat"], t["message"] = "erreur", getattr(e, "detail", None) or str(e)
+            print(f"Tâche {tid} ({type_}) en erreur : {t['message']}", flush=True)
+        t["fin"] = time.time()
+    threading.Thread(target=corps, daemon=True).start()
+    return t
+
+
+@app.get("/api/tache/{tid}")
+def etat_tache(tid: int):
+    if tid not in _taches:
+        raise HTTPException(404)
+    return _taches[tid]
+
+
+def taille(chemin):
+    if os.path.isfile(chemin):
+        return os.path.getsize(chemin)
+    return sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(chemin) for f in fs) if os.path.isdir(chemin) else 0
+
+
+def dossier_voix(vid):
+    return os.path.join(BIBLIO_VOIX, f"v{vid}")
+
+
+def versions_a_refaire(c, active):
+    """Conversions et versions IA faites avec une autre voix que la voix active (et encore refaisables)."""
+    return [dict(v) for v in c.execute(
+        """SELECT v.* FROM version v WHERE v.voix_id IS NOT ? AND
+           (v.type = 'ia' OR v.prise_id IN (SELECT id FROM prise)) ORDER BY v.id""", (active,))]
+
+
+@app.get("/api/voix")
+def liste_voix():
+    with closing(db()) as c:
+        active = voix_active(c)["id"]
+        voix = [dict(v) for v in c.execute("SELECT * FROM voix ORDER BY id")]
+        tests = [dict(t) for t in c.execute("SELECT * FROM voix_test ORDER BY id")]
+        nb = {r["voix_id"]: r["n"] for r in c.execute("SELECT voix_id, COUNT(*) n FROM version GROUP BY voix_id")}
+        nbf = {r["voix_id"]: r["n"] for r in c.execute(
+            "SELECT v.voix_id, COUNT(*) n FROM version v JOIN replique r ON r.finale = 'version:' || v.id GROUP BY v.voix_id")}
+        a_refaire = versions_a_refaire(c, active)
+        nb_a_refaire_validees = sum(1 for v in a_refaire if etat_ligne(c, v["nom"])["finale"] == f"version:{v['id']}")
+        prises_test = {n: _prise_test(c, n) for n in TESTS_CONVERSION}
+    for v in voix:
+        v["active"] = v["id"] == active
+        v["taille"] = taille(dossier_voix(v["id"]))
+        v["nb_versions"], v["nb_validees"] = nb.get(v["id"], 0), nbf.get(v["id"], 0)
+        v["tests"] = {f"{t['type']}:{t['nom']}": t for t in tests if t["voix_id"] == v["id"]}
+    temoins = [{"cle": f"ia:{n}", "nom": n, "type": "ia", "emotion": e, "texte": a_lire(REPLIQUES[n]["fr_officiel"]),
+                "duree_en": duree_en(REPLIQUES[n])} for n, e in TESTS_IA if n in REPLIQUES]
+    temoins += [{"cle": f"conversion:{n}", "nom": n, "type": "conversion", "prise_id": prises_test[n],
+                 "texte": a_lire(REPLIQUES[n]["fr_officiel"]), "duree_en": duree_en(REPLIQUES[n])}
+                for n in TESTS_CONVERSION if n in REPLIQUES]
+    return {"active": active, "voix": voix, "temoins": temoins,
+            "a_refaire": len(a_refaire), "a_refaire_validees": nb_a_refaire_validees,
+            "estimation_refaire_s": len(a_refaire) * SECONDES_PAR_VERSION,
+            "taille_corbeille": taille(CORBEILLE), "taille_bibliotheque": taille(BIBLIO_VOIX),
+            "taches": [t for t in _taches.values() if t["etat"] == "en_cours"]}
+
+
+def _prise_test(c, nom):
+    fin = etat_ligne(c, nom)["finale"] or ""
+    m = re.fullmatch(r"(prise|version):(\d+)", fin)
+    if m and m.group(1) == "prise":
+        return int(m.group(2))
+    if m:
+        v = c.execute("SELECT prise_id FROM version WHERE id=?", (int(m.group(2)),)).fetchone()
+        if v and v["prise_id"]:
+            return v["prise_id"]
+    p = c.execute("SELECT id FROM prise WHERE nom=? ORDER BY id DESC", (nom,)).fetchone()
+    return p["id"] if p else None
+
+
+@app.post("/api/voix/creer")
+async def creer_voix(request: Request):
+    """Corps : {"nom": "...", "description": "...", "nombre": 3}. Crée N voix candidates (Qwen VoiceDesign)."""
+    data = await request.json()
+    desc = (data.get("description") or "").strip()
+    if len(desc) < 10:
+        raise HTTPException(400, "Décris la voix en quelques mots (au moins une phrase)")
+    if not os.path.exists(PYTHON_QWEN):
+        raise HTTPException(500, "Environnement Qwen introuvable (outil_tts\\.venv) : voir le guide")
+    nombre = min(max(int(data.get("nombre", 3)), 1), 6)
+    nom = (data.get("nom") or "").strip()[:60] or "Voix"
+    return lancer_tache("creer_voix", _tache_creer_voix, nom, desc, nombre, bool(data.get("tester", True)))
+
+
+def _tache_creer_voix(maj, nom, desc, nombre, tester):
+    import subprocess, tempfile
+    texte_ref = open(REF_TXT_ORIGINE, encoding="utf-8").read().strip()     # même phrase pour toutes les voix
+    with tempfile.TemporaryDirectory() as tmp:
+        ftxt = os.path.join(tmp, "texte.txt")
+        open(ftxt, "w", encoding="utf-8").write(texte_ref)
+        crees = []
+        with _verrou_gpu:
+            decharger_moteur()                        # Qwen (≈ 5 Go) et CosyVoice ne tiennent pas bien ensemble sur 12 Go
+            maj(0, nombre, "Chargement de Qwen3-TTS VoiceDesign…")
+            pr = subprocess.Popen([PYTHON_QWEN, SCRIPT_CREER_VOIX, "--description", desc, "--texte", ftxt,
+                                   "--sortie", tmp, "--nombre", str(nombre)],
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+                                  env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+            journal = []
+            for ligne in pr.stdout:
+                ligne = ligne.strip()
+                journal.append(ligne)
+                if ligne.startswith("PROGRES "):
+                    k = int(ligne.split()[1].split("/")[0])
+                    if k < nombre:
+                        maj(k, nombre, f"Création de la voix {k + 1} / {nombre}…")
+                elif ligne.startswith("FICHIER "):
+                    _, f, graine, *_ = ligne.split()
+                    crees.append((f, int(graine)))
+            pr.wait()
+            if pr.returncode != 0 or not crees:
+                raise RuntimeError("Échec de Qwen : " + " | ".join(journal[-4:]))
+        ids = []
+        with closing(db()) as c:
+            for k, (f, graine) in enumerate(crees, 1):
+                cur = c.execute("INSERT INTO voix (nom, description, graine, cree_le, note) VALUES (?,?,?,?,?)",
+                                (f"{nom} n°{k}" if len(crees) > 1 else nom, desc, graine, time.strftime("%Y-%m-%d %H:%M:%S"), ""))
+                vid = cur.lastrowid
+                d = dossier_voix(vid)
+                os.makedirs(d, exist_ok=True)
+                shutil.move(f, os.path.join(d, "reference.wav"))
+                open(os.path.join(d, "reference.txt"), "w", encoding="utf-8").write(texte_ref)
+                ids.append(vid)
+            c.commit()
+    maj(nombre, nombre, f"{len(ids)} voix créée(s)")
+    if tester:
+        for vid in ids:
+            _tache_tester(maj, vid)
+    maj(message=f"{len(ids)} voix créée(s)" + (" et testée(s)" if tester else ""))
+
+
+@app.post("/api/voix/{vid}/tester")
+def tester_voix(vid: int):
+    with closing(db()) as c:
+        if not c.execute("SELECT 1 FROM voix WHERE id=?", (vid,)).fetchone():
+            raise HTTPException(404)
+    return lancer_tache("tester_voix", _tache_tester, vid)
+
+
+def _tache_tester(maj, vid):
+    """Fait dire les répliques témoins à une voix (IA) et convertit tes prises témoins. Remplace ses anciens tests."""
+    import soundfile as sf
+    ref_wav, ref_txt = ref_voix(vid)
+    d = os.path.join(dossier_voix(vid), "tests")
+    with closing(db()) as c:
+        nom_voix = c.execute("SELECT nom FROM voix WHERE id=?", (vid,)).fetchone()["nom"]
+        travaux = [("ia", n, e, None) for n, e in TESTS_IA if n in REPLIQUES]
+        travaux += [("conversion", n, None, _prise_test(c, n)) for n in TESTS_CONVERSION if n in REPLIQUES]
+    travaux = [t for t in travaux if t[0] == "ia" or t[3]]
+    _effacer_tests(vid)
+    os.makedirs(d, exist_ok=True)
+    for k, (type_, nom, emo, pid) in enumerate(travaux):
+        maj(k, len(travaux), f"Tests de « {nom_voix} » : {k + 1} / {len(travaux)} ({nom.replace('voice_', '')})")
+        if type_ == "ia":
+            wav, sr, _ = _synthese_ia(REPLIQUES[nom]["fr_officiel"], emo, duree_en(REPLIQUES[nom]) or 5.0, ref_wav, ref_txt)
+        else:
+            with closing(db()) as c:
+                src = os.path.join(DONNEES, c.execute("SELECT fichier FROM prise WHERE id=?", (pid,)).fetchone()["fichier"])
+            wav, sr = _convertir_wav(src, ref_wav)
+        f = os.path.join(d, f"{type_}_{nom}.wav")
+        sf.write(f, wav, sr, subtype="PCM_16")
+        _, fin = parole_prise(wav.astype(np.float32), sr)
+        with closing(db()) as c:
+            c.execute("INSERT INTO voix_test (voix_id, nom, type, emotion, fichier, duree, fin_parole) VALUES (?,?,?,?,?,?,?)",
+                      (vid, nom, type_, emo, os.path.relpath(f, DONNEES), round(len(wav) / sr, 3), fin))
+            c.commit()
+    maj(len(travaux), len(travaux), f"Tests de « {nom_voix} » terminés")
+
+
+def _effacer_tests(vid):
+    """Supprime définitivement les tests d'une voix (fichiers légers, refaisables à tout moment)."""
+    with closing(db()) as c:
+        c.execute("DELETE FROM voix_test WHERE voix_id=?", (vid,))
+        c.commit()
+    shutil.rmtree(os.path.join(dossier_voix(vid), "tests"), ignore_errors=True)
+
+
+@app.delete("/api/voix/{vid}/tests")
+def supprimer_tests(vid: int):
+    _effacer_tests(vid)
+    return {"ok": True}
+
+
+@app.put("/api/voix/{vid}")
+async def modifier_voix(vid: int, request: Request):
+    """Corps : {"nom": "..."} et/ou {"note": "..."}."""
+    data = await request.json()
+    with closing(db()) as c:
+        if not c.execute("SELECT 1 FROM voix WHERE id=?", (vid,)).fetchone():
+            raise HTTPException(404)
+        for champ in ("nom", "note"):
+            if champ in data:
+                c.execute(f"UPDATE voix SET {champ}=? WHERE id=?", ((data[champ] or "").strip()[:500], vid))
+        c.commit()
+    return {"ok": True}
+
+
+@app.post("/api/voix/{vid}/activer")
+def activer_voix(vid: int):
+    """Choisit cette voix pour tout le projet. Les versions déjà faites restent telles quelles (marquées « ancienne voix »)."""
+    with closing(db()) as c:
+        if not c.execute("SELECT 1 FROM voix WHERE id=?", (vid,)).fetchone():
+            raise HTTPException(404)
+        c.execute("INSERT OR REPLACE INTO reglage VALUES ('voix_active', ?)", (str(vid),))
+        c.commit()
+    return liste_voix()
+
+
+@app.delete("/api/voix/{vid}")
+def supprimer_voix(vid: int):
+    """Supprime DÉFINITIVEMENT une voix (référence + tests) pour libérer de la place. Impossible pour la voix active.
+    Les versions déjà faites avec elle gardent leur son, mais ne pourront plus être refaites avec cette voix."""
+    with closing(db()) as c:
+        if voix_active(c)["id"] == vid:
+            raise HTTPException(400, "C'est la voix du projet : choisis-en une autre avant de la supprimer")
+        if not c.execute("SELECT 1 FROM voix WHERE id=?", (vid,)).fetchone():
+            raise HTTPException(404)
+        c.execute("DELETE FROM voix_test WHERE voix_id=?", (vid,))
+        c.execute("DELETE FROM voix WHERE id=?", (vid,))
+        c.commit()
+    shutil.rmtree(dossier_voix(vid), ignore_errors=True)
+    return {"ok": True}
+
+
+@app.post("/api/voix/refaire")
+def refaire_tout():
+    """Refait avec la voix active toutes les conversions et versions IA faites avec une autre voix.
+    Les prises (ta voix) ne bougent pas ; les anciennes versions partent dans la corbeille ; la validation suit."""
+    return lancer_tache("refaire", _tache_refaire)
+
+
+def _tache_refaire(maj):
+    with closing(db()) as c:
+        active = voix_active(c)["id"]
+        liste = versions_a_refaire(c, active)
+    ref_wav, ref_txt = ref_voix(active)
+    for k, v in enumerate(liste):
+        maj(k, len(liste), f"{k + 1} / {len(liste)} : {v['nom'].replace('voice_', '')}")
+        if v["type"] == "conversion":
+            _convertir_et_remplacer(v["prise_id"])
+            continue
+        rep = REPLIQUES.get(v["nom"])
+        if not rep:
+            continue
+        wav, sr, vitesse = _synthese_ia(v["texte_fr"] or rep["fr_officiel"], v["emotion"] or "neutre",
+                                        duree_en(rep) or 5.0, ref_wav, ref_txt)
+        with closing(db()) as c:
+            etait_finale = etat_ligne(c, v["nom"])["finale"] == f"version:{v['id']}"
+            n = _sauver_version(c, v["nom"], "ia", wav, sr, emotion=v["emotion"], vitesse=vitesse, texte=v["texte_fr"],
+                                voix_id=active)
+            _supprimer_version(c, v["id"])
+            if etait_finale:
+                maj_etat(c, v["nom"], finale=f"version:{n['id']}")
+    maj(len(liste), len(liste), f"{len(liste)} version(s) refaite(s) avec la nouvelle voix")
+
+
+@app.delete("/api/corbeille")
+def vider_corbeille():
+    """Supprime DÉFINITIVEMENT le contenu de Studio_donnees\\corbeille (prises et versions supprimées)."""
+    libere = taille(CORBEILLE)
+    for x in os.listdir(CORBEILLE):
+        p = os.path.join(CORBEILLE, x)
+        shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
+    return {"ok": True, "libere": libere}
+
+
+@app.get("/audio/voix/{vid}")
+def audio_voix(vid: int):
+    f = os.path.join(dossier_voix(vid), "reference.wav")
+    if not os.path.exists(f):
+        raise HTTPException(404)
+    return FileResponse(f, media_type="audio/wav")
+
+
+@app.get("/audio/voix_test/{tid}")
+def audio_voix_test(tid: int):
+    with closing(db()) as c:
+        t = c.execute("SELECT fichier FROM voix_test WHERE id=?", (tid,)).fetchone()
+    if not t:
+        raise HTTPException(404)
+    return FileResponse(os.path.join(DONNEES, t["fichier"]), media_type="audio/wav")
 
 
 def retraiter_prises_existantes():

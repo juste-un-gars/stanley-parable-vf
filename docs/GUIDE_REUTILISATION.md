@@ -160,7 +160,7 @@ Vérification :
 
 La commande doit afficher `True`.
 
-**La voix du narrateur** : copier `narrateur_FR.wav` et `narrateur_FR.txt` dans `outil_tts\voix_reference\`. Ces fichiers font partie du projet. C'est une voix **inventée** par Qwen3-TTS VoiceDesign, qui n'appartient à personne : on peut la réutiliser. La recréer donnerait une voix différente, car VoiceDesign tire une nouvelle voix à chaque fois (voir [03](03_synthese_vocale.md)).
+**La voix du narrateur** : copier `narrateur_FR.wav` et `narrateur_FR.txt` dans `outil_tts\voix_reference\`. Ces fichiers font partie du projet. C'est une voix **inventée** par Qwen3-TTS VoiceDesign, qui n'appartient à personne : on peut la réutiliser. La recréer donnerait une voix différente, car VoiceDesign tire une nouvelle voix à chaque fois (voir [03](03_synthese_vocale.md)). Au premier lancement, le studio la copie dans sa bibliothèque comme voix n°1 ; d'autres voix peuvent ensuite être inventées depuis la page « Voix du narrateur » (section 8).
 
 ---
 
@@ -192,6 +192,14 @@ Cela prend quelques minutes et ne demande pas la carte graphique. Résultat : `A
 8. Cliquer sur **✔ Valider** à droite de la version à garder. Elle devient la **version finale** et la réplique passe en ✅.
 
 Raccourcis : `Espace` enregistrer / arrêter, `R` réécouter, `Échap` annuler, `←` `→` réplique précédente / suivante.
+
+**Changer la voix du narrateur** (lien « 🗣️ Voix du narrateur » en haut à droite) :
+1. Décrire la voix voulue (âge, timbre, ton, débit…) et cliquer sur **✨ Créer**. Qwen3-TTS VoiceDesign invente 1 à 4 voix candidates, puis les teste sur 6 répliques témoins. Compter environ 2 minutes par voix. Il faut l'environnement `outil_tts\.venv` avec `qwen-tts` (installé à la section 5). Au premier usage, le modèle VoiceDesign (≈ 4 Go) se télécharge dans `outil_tts\modeles\`.
+2. Comparer dans le tableau : chaque voix dit les mêmes répliques, en IA et en conversion de tes prises, à côté de l'anglais.
+3. **★ Choisir pour le projet** : toutes les nouvelles conversions et versions IA utiliseront cette voix. Les versions déjà faites sont marquées « ancienne voix » ; **🔁 Tout refaire** les reconvertit (tes prises ne bougent pas).
+4. Supprimer ce qui ne plaît pas (🗑, définitif) et vider la corbeille pour libérer de la place.
+
+Une voix créée ainsi est inventée, comme la voix d'origine : on peut la diffuser. N'utiliser **jamais** l'enregistrement d'une vraie personne comme référence.
 
 Toutes les données sont dans `Studio_donnees\`. Une prise ou une version supprimée part dans `Studio_donnees\corbeille\`. Détails : [06](06_studio_enregistrement.md).
 

@@ -19,6 +19,7 @@
 | `hauteur.py` | Hauteur médiane d'un wav |
 | `convertir_voix.py` / `convertir_voix.bat` | Conversion `Mes_enregistrements\` → voix du narrateur (CosyVoice3) |
 | `test_cosyvoice.py` | Test de synthèse CosyVoice3 |
+| `creer_voix.py` | Invente des voix candidates par description (Qwen VoiceDesign) ; lancé par la page « Voix » du studio |
 | `generer_voix.py` / `lancer_generation.bat` | Génération en masse **Qwen** (ancien moteur, à adapter). **Ne pas lancer sans décision** |
 | `aligner.py`, `test_aligne.py` | Alignement avec étirement (rejeté, conservé pour mémoire) |
 | `test_*.py` (autres) | Anciens tests Qwen |
@@ -66,5 +67,5 @@
 | `Test_Voix\CosyVoice3\` | Tests CosyVoice3 |
 | `Test_Voix\Anglais_original\` | Voix anglaises des répliques de test (wav) |
 | `Test_Voix\Conversion\` | Enregistrements de l'utilisateur convertis |
-| `Studio_donnees\` | Base du studio (`studio.sqlite`), prises (`prises\<réplique>\`), corbeille |
+| `Studio_donnees\` | Base du studio (`studio.sqlite`), prises (`prises\<réplique>\`), versions, bibliothèque de voix (`voix\v<id>\`), corbeille |
 | `Voix_FR\` | Future sortie finale. Contient 12 fichiers d'un ancien test Qwen, à supprimer ou refaire |

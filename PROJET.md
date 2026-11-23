@@ -23,6 +23,7 @@ gratuitement le résultat sous forme de mod.
 - ✅ **Testé en jeu : l'intro est en français** (journal : 14 répliques remplacées, Intro_1_00 → Intro_2_06). Lecture des sous-titres JSON corrigée (StanleyVF 0.1.1).
 - ✅ Guide complet de réutilisation et LISEZMOI pour les joueurs (`Mod_build\LISEZMOI.txt`).
 - ✅ Dépôt GitHub public : https://github.com/juste-un-gars/stanley-parable-vf (outils et docs, sans fichiers du jeu).
+- ✅ **Page « Voix du narrateur »** : créer des voix candidates par description, les tester, choisir celle du projet, tout refaire avec, supprimer le reste (testée : 1 voix + 6 tests en 2 min).
 - ⏳ V2 du studio (partie 2) : relecture synchronisée avec la bande, déplacement des mots sur la bande.
 - ⏳ Plus tard : génération IA en masse (à adapter à CosyVoice3), export, réintégration dans le jeu.
 
@@ -53,6 +54,7 @@ gratuitement le résultat sous forme de mod.
 | 2026-11-23 | Étirement rubberband rejeté (écho) | [04](docs/04_timing.md) |
 | 2026-11-23 | CosyVoice3 retenu à la place de Qwen (plus vivant) | [03](docs/03_synthese_vocale.md) |
 | 2026-11-23 | Conversion de voix : garder l'intonation enregistrée (« direct ») | [05](docs/05_conversion_voix.md) |
+| 2026-11-23 | Voix du narrateur changeable pour tout le projet : bibliothèque de voix inventées (jamais d'import audio), tests sur 6 répliques témoins, « Tout refaire » sur demande, suppression définitive pour libérer de la place | [06](docs/06_studio_enregistrement.md) |
 | 2026-11-23 | Dépôt GitHub public sous licence MIT (code et docs ; ni le jeu, ni ses voix, ni ses textes) | [08](docs/08_outils_et_dossiers.md) |
 | 2026-11-23 | Réintégration par un mod MelonLoader (StanleyVF) sans modifier les fichiers du jeu ; voix en Ogg Vorbis au volume de l'anglais | [09](docs/09_reintegration_jeu.md) |
 | 2026-11-23 | Studio V2 (partie 1) : conversion au clic, version IA avec émotion, version finale = prise, conversion ou IA | [06](docs/06_studio_enregistrement.md) |

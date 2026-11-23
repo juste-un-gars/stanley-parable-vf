@@ -42,13 +42,14 @@ function classeEstimation(ecart) {
 /* ------------------------------------------------------------------ routeur */
 let nettoyagePage = null;
 window.addEventListener('hashchange', route);
-route();
+document.addEventListener('DOMContentLoaded', route);   // après lecture de tout le script (constantes des pages)
 
 function route() {
   if (nettoyagePage) { nettoyagePage(); nettoyagePage = null; }
   const h = location.hash || '#/';
   const m = h.match(/^#\/r\/(.+)$/);
   if (m) pageReplique(decodeURIComponent(m[1]));
+  else if (h === '#/voix') pageVoix();
   else pageListe();
 }
 
@@ -547,6 +548,10 @@ async function pageReplique(nom) {
       ? `<button class="petit valide" data-act="finale" data-cle="${cle}" title="Version finale de la réplique (cliquer pour annuler)">✅ Validée</button>`
       : `<button class="petit" data-act="finale" data-cle="${cle}" title="Choisir comme version finale de la réplique">✔ ${libelle}</button>`;
   }
+  function ancienneVoix(v) {
+    return v.voix_id != null && v.voix_id !== rep.voix_active
+      ? ` <span class="badge ancienne" title="Faite avec une autre voix que « ${esc(rep.voix_active_nom)} » : ↻ pour la refaire, ou « Tout refaire » sur la page Voix">ancienne voix</span>` : '';
+  }
   function lecteur(src) { return `<audio controls preload="none" src="${src}" style="height:30px;vertical-align:middle"></audio>`; }
 
   function afficherPrises() {
@@ -562,7 +567,7 @@ async function pageReplique(nom) {
             <a class="aide" href="/audio/prise/${p.id}?brut=1" target="_blank" title="Enregistrement complet, avant la coupe automatique de la fin">original</a></td>
           <td>${fmt(p.fin_parole)}</td><td>${ecartHtml(p.fin_parole)}</td>
           <td>${conv ? `${lecteur('/audio/version/' + conv.id)}
-                <button class="petit" data-act="convertir" title="Refaire la conversion">↻</button>`
+                <button class="petit" data-act="convertir" title="Refaire la conversion (avec la voix du projet)">↻</button>${ancienneVoix(conv)}`
                 : `<button class="petit" data-act="convertir">🔄 Convertir</button>`}</td>
           <td class="actions">${
             rep.finale === `prise:${p.id}` ? boutonValider(`prise:${p.id}`, '')          // ancienne validation de la prise brute
@@ -580,7 +585,7 @@ async function pageReplique(nom) {
       `<table><thead><tr><th>Écoute</th><th>Émotion</th><th>Vitesse</th><th>Durée</th><th>Écart</th><th>Texte utilisé</th><th></th></tr></thead><tbody>${
       vs.map(v => `<tr class="${rep.finale === 'version:' + v.id ? 'finale' : ''}" data-vid="${v.id}">
         <td>${lecteur('/audio/version/' + v.id)}</td>
-        <td>${esc(EMOTIONS_IA[v.emotion] || v.emotion)}</td><td>×${(v.vitesse || 1).toFixed(2)}</td>
+        <td>${esc(EMOTIONS_IA[v.emotion] || v.emotion)}${ancienneVoix(v)}</td><td>×${(v.vitesse || 1).toFixed(2)}</td>
         <td>${fmt(v.duree)}</td><td>${ecartHtml(v.fin_parole)}</td>
         <td class="aide" style="max-width:360px">${esc(nettoyer(v.texte_fr))}</td>
         <td class="actions">${boutonValider('version:' + v.id, 'Valider')}
@@ -670,4 +675,173 @@ async function pageReplique(nom) {
   afficherPrises();
   // forme d'onde anglaise dès que possible (le décodage audio demande un AudioContext)
   chargerEN().then(dessinerRepos).catch(() => { });
+}
+
+/* ------------------------------------------------------------------ écran 3 : voix du narrateur (#/voix)
+   Créer des voix candidates INVENTÉES (description -> Qwen VoiceDesign), les tester sur des répliques témoins,
+   choisir celle du projet, supprimer ce qui ne plaît pas, refaire les versions avec la nouvelle voix. */
+const EXEMPLES_VOIX = [
+  ['Grave et posé', "Voix d'homme d'une cinquantaine d'années, très grave et chaude, posée et élégante, ton de narrateur de documentaire, légèrement ironique et pince-sans-rire, diction claire."],
+  ['Pince-sans-rire', 'Narrateur raffiné, voix de baryton grave et veloutée, débit lent, ton calme et légèrement condescendant, humour très sec, diction impeccable.'],
+  ['Conteur théâtral', 'Voix masculine mûre et profonde, timbre un peu rauque, conteur chaleureux mais moqueur, articulation théâtrale, rythme posé.'],
+];
+function fmtTaille(o) { return (o / 1048576).toFixed(1).replace('.', ',') + ' Mo'; }
+function fmtDuree(s) { return s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace('.', ',')} h`; }
+
+async function pageVoix() {
+  const app = $('#app');
+  let donnees = null, suivi = null, fini = false;
+  app.innerHTML = `
+    <div class="entete"><a href="#/">← Liste</a><h1>Voix du narrateur</h1>
+      <span class="aide">Voix inventées à partir d'une description (Qwen3-TTS VoiceDesign) : jamais de clonage d'une vraie personne.</span></div>
+    <div class="bloc" id="projet">Chargement…</div>
+    <div class="bloc">
+      <h2>Créer des voix candidates <span class="droite aide">Chaque création donne des voix un peu différentes, même avec la même description</span></h2>
+      <div class="form-voix">
+        <input type="text" id="v-nom" placeholder="Nom (ex. « Grave 2 »)">
+        <textarea id="v-desc" rows="3" placeholder="Décris la voix : âge, timbre, ton, débit, caractère… (en français ou en anglais)"></textarea>
+        <div class="exemples aide">Exemples : ${EXEMPLES_VOIX.map(([t], i) => `<button class="petit" data-ex="${i}">${esc(t)}</button>`).join('')}</div>
+        <div class="ligne-ctrl" style="margin:0">
+          <label>Nombre de voix <select id="v-nombre">${[1, 2, 3, 4].map(n => `<option ${n === 3 ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+          <label><input type="checkbox" id="v-tester" checked> tester tout de suite sur les répliques témoins</label>
+          <button class="principal" id="v-creer">✨ Créer</button>
+          <span class="aide" id="v-estim"></span>
+        </div>
+      </div>
+      <div id="taches"></div>
+    </div>
+    <div class="bloc"><h2>Comparer <span class="droite aide">Écoute ligne par ligne · « ta prise convertie » = ton enregistrement transformé avec chaque voix</span></h2>
+      <div class="comparer" id="comparer"></div></div>
+    <div class="bloc" id="disque"></div>`;
+
+  $('.exemples').onclick = e => { const b = e.target.closest('button'); if (b) $('#v-desc').value = EXEMPLES_VOIX[b.dataset.ex][1]; };
+  $('#v-creer').onclick = async () => {
+    try {
+      const t = await api('/api/voix/creer', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nom: $('#v-nom').value, description: $('#v-desc').value, nombre: +$('#v-nombre').value, tester: $('#v-tester').checked }) });
+      suivre(t);
+    } catch (err) { alert('Erreur : ' + err.message); }
+  };
+
+  function suivre(t) {
+    clearTimeout(suivi);
+    const occupe = t.etat === 'en_cours';
+    const pct = t.total ? Math.round(100 * t.fait / t.total) : 0;
+    $('#taches').innerHTML = `<div class="tache ${t.etat === 'erreur' ? 'erreur' : ''}">
+      ${occupe ? '⏳' : t.etat === 'erreur' ? '❌' : '✅'} ${esc(t.message)}
+      ${occupe && t.total ? `<div class="jauge"><div style="width:${pct}%"></div></div>` : ''}
+      ${occupe ? `<span class="aide">Tu peux écouter pendant ce temps. Démarré il y a ${fmtDuree(Date.now() / 1000 - t.debut)}.</span>` : ''}</div>`;
+    document.querySelectorAll('#v-creer, #comparer button, #projet button').forEach(b => { b.disabled = occupe; });
+    if (occupe && !fini) suivi = setTimeout(async () => {
+      try {
+        const n = await api('/api/tache/' + t.id);
+        if (n.fait !== t.fait || n.etat !== 'en_cours') await charger(false);
+        suivre(n);
+      } catch (e) { suivi = setTimeout(() => suivre(t), 3000); }
+    }, 1500);
+  }
+
+  async function charger(reprendre = true) {
+    donnees = await api('/api/voix');
+    dessiner();
+    if (reprendre && donnees.taches.length) suivre(donnees.taches[donnees.taches.length - 1]);
+  }
+
+  function lecteurV(src) { return `<audio controls preload="none" src="${src}" style="height:30px;vertical-align:middle;max-width:240px"></audio>`; }
+
+  function dessiner() {
+    const d = donnees, active = d.voix.find(v => v.active);
+    const ordre = [active, ...d.voix.filter(v => !v.active).reverse()];
+    const nbTests = d.temoins.filter(t => t.type === 'ia' || t.prise_id).length;
+    $('#v-estim').textContent = `≈ 1 min par voix${$('#v-tester').checked ? `, plus ≈ ${Math.ceil(nbTests * 20 / 60)} min de tests par voix` : ''}`;
+    $('#projet').innerHTML = `<h2>Voix du projet</h2>
+      <div class="ligne-ctrl" style="margin:0"><b style="font-size:17px">${esc(active.nom)}</b>
+        ${lecteurV('/audio/voix/' + active.id)}<span class="aide">utilisée pour toutes les conversions et versions IA</span></div>
+      ${d.a_refaire ? `<div class="ligne-ctrl"><span class="badge ancienne">${d.a_refaire} version(s) faite(s) avec une autre voix</span>
+          <span class="aide">dont ${d.a_refaire_validees} validée(s)</span>
+          <button id="v-refaire">🔁 Tout refaire avec « ${esc(active.nom)} » (≈ ${fmtDuree(d.estimation_refaire_s)})</button></div>`
+        : '<div class="aide" style="margin-top:8px">Toutes les versions sont faites avec cette voix.</div>'}`;
+    const r = $('#v-refaire');
+    if (r) r.onclick = async () => {
+      if (!confirm(`Refaire ${d.a_refaire} version(s) avec « ${active.nom} » ?\n\nDurée estimée : ${fmtDuree(d.estimation_refaire_s)} (carte graphique occupée pendant ce temps).\n` +
+        'Tes prises ne bougent pas. Les anciennes versions vont dans la corbeille ; les validations suivent la nouvelle version.')) return;
+      try { suivre(await api('/api/voix/refaire', { method: 'POST' })); } catch (err) { alert('Erreur : ' + err.message); }
+    };
+
+    const cellule = (v, t) => {
+      const x = v.tests[t.cle];
+      if (!x) return t.type === 'conversion' && !t.prise_id ? '<span class="aide">(pas de prise enregistrée)</span>' : '<span class="aide">—</span>';
+      const e = t.duree_en && x.fin_parole != null ? (x.fin_parole - t.duree_en) / t.duree_en : null;
+      return `${lecteurV('/audio/voix_test/' + x.id)}<div class="aide">${fmt(x.duree)}${e == null ? '' :
+        ` · <span class="${classeEstimation(e)}">${e >= 0 ? '+' : ''}${Math.round(e * 100)} %</span> vs anglais`}</div>`;
+    };
+    const cls = v => `voix ${v.active ? 'active' : ''}`;
+    $('#comparer').innerHTML = `<table><thead><tr><th>Réplique témoin</th>${ordre.map(v => {
+        const aTests = Object.keys(v.tests).length > 0;
+        return `<th class="${cls(v)}" data-vid="${v.id}">
+        <input class="nom-voix" value="${esc(v.nom)}" title="Renommer">
+        <div class="desc" title="Description donnée à VoiceDesign">${esc(v.description || '')}</div>
+        <textarea class="note" placeholder="Ton avis…">${esc(v.note || '')}</textarea>
+        <div class="boutons">
+          ${v.active ? '<span class="badge" style="color:#b8e6bb;border-color:var(--vert)">✅ Voix du projet</span>'
+            : '<button class="petit" data-act="activer">★ Choisir pour le projet</button>'}
+          <button class="petit" data-act="tester">${aTests ? '↻ Refaire les tests' : '🧪 Tester'}</button>
+          ${aTests && !v.active ? '<button class="petit" data-act="effacer-tests" title="Effacer les tests de cette voix (refaisables)">🧹</button>' : ''}
+          ${v.active ? '' : '<button class="petit" data-act="supprimer" title="Supprimer définitivement cette voix">🗑</button>'}
+        </div>
+        <div class="aide">${fmtTaille(v.taille)}${v.nb_versions ? ` · ${v.nb_versions} version(s) faite(s) avec` : ''}</div></th>`;
+      }).join('')}</tr></thead><tbody>
+      <tr><td class="temoin"><b>Échantillon de référence</b><div class="aide">La phrase qui définit la voix (non utilisée en jeu)</div></td>
+        ${ordre.map(v => `<td class="${cls(v)}">${lecteurV('/audio/voix/' + v.id)}</td>`).join('')}</tr>
+      ${d.temoins.map(t => `<tr><td class="temoin"><span class="badge">${t.type === 'ia' ? 'IA · ' + esc(EMOTIONS_IA[t.emotion] || t.emotion) : 'Ta prise convertie'}</span>
+          <a href="#/r/${encodeURIComponent(t.nom)}" class="cle">${esc(t.nom.replace(/^voice_/, ''))}</a>
+          <div>${esc(t.texte)}</div>
+          <div class="ligne-ctrl" style="margin-top:4px">${lecteurV('/audio/en/' + encodeURIComponent(t.nom))}<span class="aide">anglais · ${fmt(t.duree_en)}</span></div></td>
+        ${ordre.map(v => `<td class="${cls(v)}">${cellule(v, t)}</td>`).join('')}</tr>`).join('')}
+      </tbody></table>`;
+
+    $('#disque').innerHTML = `<h2>Espace disque</h2><div class="ligne-ctrl" style="margin:0">
+      <span>Bibliothèque de voix : <b>${fmtTaille(d.taille_bibliotheque)}</b></span>
+      <span>Corbeille (prises et versions supprimées) : <b>${fmtTaille(d.taille_corbeille)}</b></span>
+      <button id="v-corbeille" ${d.taille_corbeille ? '' : 'disabled'}>🗑 Vider la corbeille</button></div>`;
+    $('#v-corbeille').onclick = async () => {
+      if (!confirm(`Vider la corbeille (${fmtTaille(d.taille_corbeille)}) ?\n\nLes prises et versions supprimées seront effacées DÉFINITIVEMENT.`)) return;
+      const x = await api('/api/corbeille', { method: 'DELETE' });
+      toast(`${fmtTaille(x.libere)} libérés`); charger(false);
+    };
+
+    let enCours = null;     // une seule lecture à la fois
+    app.querySelectorAll('audio').forEach(a => a.addEventListener('play', () => { if (enCours && enCours !== a) enCours.pause(); enCours = a; }));
+  }
+
+  $('#v-tester').onchange = () => donnees && dessiner();
+  $('#comparer').addEventListener('change', async e => {
+    const th = e.target.closest('th[data-vid]'); if (!th) return;
+    const champ = e.target.classList.contains('nom-voix') ? 'nom' : e.target.classList.contains('note') ? 'note' : null;
+    if (!champ) return;
+    await api('/api/voix/' + th.dataset.vid, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [champ]: e.target.value }) });
+    toast(champ === 'nom' ? 'Nom enregistré' : 'Avis enregistré');
+    const v = donnees.voix.find(x => x.id === +th.dataset.vid); if (v) v[champ] = e.target.value;
+  });
+  $('#comparer').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-act]'); if (!b) return;
+    const vid = +b.closest('th').dataset.vid, v = donnees.voix.find(x => x.id === vid);
+    try {
+      if (b.dataset.act === 'tester') suivre(await api(`/api/voix/${vid}/tester`, { method: 'POST' }));
+      else if (b.dataset.act === 'effacer-tests') { await api(`/api/voix/${vid}/tests`, { method: 'DELETE' }); await charger(false); }
+      else if (b.dataset.act === 'supprimer') {
+        if (!confirm(`Supprimer DÉFINITIVEMENT la voix « ${v.nom} » (référence et tests, ${fmtTaille(v.taille)}) ?\n\nCe n'est pas récupérable.` +
+          (v.nb_versions ? `\n${v.nb_versions} version(s) faite(s) avec elle gardent leur son, mais ne pourront plus être refaites avec cette voix.` : ''))) return;
+        await api('/api/voix/' + vid, { method: 'DELETE' }); toast('Voix supprimée'); await charger(false);
+      } else if (b.dataset.act === 'activer') {
+        const autres = donnees.voix.filter(x => x.id !== vid).reduce((s, x) => s + x.nb_versions, 0);
+        if (!confirm(`Choisir « ${v.nom} » comme voix du narrateur pour tout le projet ?` +
+          (autres ? `\n\nLes ${autres} version(s) déjà faites restent telles quelles, marquées « ancienne voix » : tu pourras les refaire d'un clic (« Tout refaire »).` : ''))) return;
+        donnees = await api(`/api/voix/${vid}/activer`, { method: 'POST' }); dessiner(); toast('Voix du projet changée');
+      }
+    } catch (err) { alert('Erreur : ' + err.message); }
+  });
+
+  nettoyagePage = () => { fini = true; clearTimeout(suivi); };
+  await charger();
 }

@@ -10,6 +10,12 @@
 - VoiceDesign change de voix à chaque génération : on **fige la voix** en utilisant ce fichier comme référence. On copie ainsi notre propre voix artificielle, sans problème de droits.
 - `narrateur_FR_lent090.wav` : la même référence ralentie de 10 % (ffmpeg atempo 0.90). C'est la variante « B », préférée à l'écoute avec Qwen.
 
+## Changer de voix (bibliothèque de voix)
+
+Depuis le 2026-11-23, la voix n'est plus un fichier figé : le studio garde une **bibliothèque de voix** et une **voix active**
+(page « Voix du narrateur », voir [06](06_studio_enregistrement.md)). De nouvelles voix candidates s'inventent par description
+avec `outil_tts\creer_voix.py` (Qwen3-TTS VoiceDesign), toujours sur la même phrase de référence. design_A reste la voix n°1.
+
 ## Moteur retenu : Fun-CosyVoice3-0.5B
 
 - Installation : `outil_tts\cosyvoice\` (dépôt FunAudioLLM/CosyVoice, commit 074ca6d), avec son propre `.venv` (Python 3.10, torch 2.3.1+cu121).

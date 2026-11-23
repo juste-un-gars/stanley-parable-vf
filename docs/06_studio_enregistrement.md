@@ -110,7 +110,7 @@ Un mini site web **local** pour enregistrer soi-même les répliques, comme dans
 
 ## V2 (partie 1) : conversion et version IA — construite le 2026-11-23
 
-- **Bouton « Convertir »** sur chaque prise : la prise (coupée) est normalisée en volume (loudnorm −20 LUFS, 16 kHz), puis convertie par **CosyVoice3 `inference_vc`** vers `narrateur_FR.wav`. C'est la conversion **directe** : ton intonation est conservée.
+- **Bouton « Convertir »** sur chaque prise : la prise (coupée) est normalisée en volume (loudnorm −20 LUFS, 16 kHz), puis convertie par **CosyVoice3 `inference_vc`** vers la voix active (voir « Page Voix » ci-dessous ; au départ `narrateur_FR.wav`). C'est la conversion **directe** : ton intonation est conservée.
   - Résultat : `Studio_donnees\versions\<réplique>\conversion_priseN_XXX.wav`.
   - « ↻ » refait la conversion et remplace la précédente. Si l'ancienne était la version finale, la nouvelle le devient.
   - Supprimer une prise supprime aussi sa conversion (corbeille).
@@ -127,6 +127,35 @@ Un mini site web **local** pour enregistrer soi-même les répliques, comme dans
 - Mesures (test du 2026-11-23 sur `1a_Happy_00`) :
   - conversion d'une prise de 4,5 s : 18,6 s, chargement du modèle compris. Durée conservée, fin de parole 4,24 s contre 4,22 s pour la prise ;
   - version IA « joyeux » : 14,7 s pour 4 essais. Vitesse plafonnée à ×0,80, 4,34 s contre 4,75 s en anglais (texte FR plus court).
+
+## Page « Voix du narrateur » (#/voix) — construite le 2026-11-23
+
+But : pouvoir **changer la voix du narrateur pour tout le projet**, après l'avoir essayée, et supprimer ce qui ne plaît pas.
+Lien « 🗣️ Voix du narrateur » en haut à droite du studio.
+
+- **Bibliothèque de voix** : `Studio_donnees\voix\v<id>\reference.wav` + `reference.txt` (+ `tests\`). Tables `voix`, `voix_test`, `reglage` (`voix_active`). Chaque version enregistre la voix utilisée (`version.voix_id`).
+  - Au premier lancement, la voix d'origine `outil_tts\voix_reference\narrateur_FR.wav` est copiée comme **voix n°1** et devient la voix active ; les versions existantes lui sont rattachées.
+  - La **voix active** sert à toutes les conversions et versions IA (elle remplace l'ancien chemin fixe `narrateur_FR.wav`).
+- **Créer des voix candidates** : nom + description écrite (3 exemples proposés) + nombre (1 à 4).
+  - Le serveur décharge CosyVoice, puis lance `outil_tts\creer_voix.py` dans `outil_tts\.venv` (Qwen3-TTS **VoiceDesign**). Chaque génération tire une voix un peu différente : chaque fichier = une candidate.
+  - Toutes les candidates lisent la **même phrase** que la voix d'origine (`Broomcloset_3_00`), qui sert ensuite de référence. Pic ramené à −1 dBFS ; nouvel essai si la durée sort de 3–28 s.
+  - **Jamais d'import de fichier audio** : uniquement des voix inventées par description, pour ne cloner personne.
+- **Tester** (automatique après création, ou bouton « 🧪 Tester ») : 6 répliques témoins.
+  - IA : `Countdown_07` (neutre), `Con1-3_00` (colère), `Broomcloset_1_extrabucket_part5_00` (joyeux), `Apartment_1_02` (doux) ;
+  - conversion de tes prises : `Intro_1_00` et `Intro_2_06` (la prise validée, sinon la dernière).
+  - Refaire les tests remplace les anciens.
+- **Comparer** : tableau répliques témoins × voix, avec l'anglais, la durée et l'écart. Voix active en premier (fond vert), puis les plus récentes. Nom modifiable, champ « Ton avis… ».
+- **★ Choisir pour le projet** : change la voix active. Rien n'est refait automatiquement : les versions faites avec une autre voix sont marquées **« ancienne voix »** (page de la réplique et page Voix).
+- **🔁 Tout refaire avec la nouvelle voix** : bouton avec le nombre de versions et la durée estimée (≈ 18 s par version), confirmation obligatoire.
+  - Conversions refaites depuis tes prises (qui ne bougent jamais) ; versions IA régénérées avec la même émotion et le même texte.
+  - Les anciennes versions vont dans la corbeille ; la validation suit la nouvelle version.
+- **Faire de la place** :
+  - 🧹 efface les tests d'une voix (refaisables) ;
+  - 🗑 supprime **définitivement** une voix (référence + tests). Impossible pour la voix active. Les versions déjà faites avec elle gardent leur son ;
+  - **Vider la corbeille** : efface définitivement `Studio_donnees\corbeille\` (prises et versions supprimées).
+  - Chaque suppression définitive demande confirmation. Taille affichée par voix, pour la bibliothèque et pour la corbeille.
+- Les travaux longs tournent en **arrière-plan** (`/api/tache/<id>`) avec barre de progression ; on peut écouter pendant ce temps.
+- Mesures (test du 2026-11-23) : 1 voix + ses 6 tests en **113 s** (Qwen ≈ 40 s chargement compris, tests ≈ 5 s chacun). Une voix pèse ≈ 0,6 Mo, ≈ 2 Mo avec ses tests.
 
 ## Plan de construction
 

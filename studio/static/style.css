@@ -69,4 +69,23 @@ button.valide { background: #24452a; border-color: var(--vert); color: #b8e6bb; 
 .etat-enreg.rouge { color: var(--rouge); }
 .aide { color: var(--doux); font-size: 12.5px; }
 kbd { background: var(--panneau2); border: 1px solid var(--bord); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-size: 12px; font-family: Consolas, monospace; }
+.lien-voix { white-space: nowrap; }
+.badge.ancienne { color: var(--orange); border-color: #5a3d22; }
+/* Page Voix */
+.comparer { overflow-x: auto; }
+.comparer table { border-collapse: collapse; min-width: 100%; }
+.comparer th, .comparer td { padding: 8px; border-bottom: 1px solid #2a2e38; vertical-align: top; text-align: left; font-size: 14px; }
+.comparer th.voix, .comparer td.voix { min-width: 250px; border-left: 1px solid #2a2e38; }
+.comparer th.voix.active, .comparer td.voix.active { background: #1f2c1f; }
+.comparer td.temoin { min-width: 260px; max-width: 340px; }
+.comparer .nom-voix { font-weight: 700; font-size: 15px; width: 100%; background: transparent; border: 1px solid transparent; padding: 2px 4px; }
+.comparer .nom-voix:hover, .comparer .nom-voix:focus { border-color: var(--bord); background: var(--panneau2); }
+.comparer .desc { color: var(--doux); font-size: 12.5px; font-weight: 400; margin: 4px 0; max-height: 60px; overflow: auto; }
+.comparer .note { width: 100%; font-size: 13px; min-height: 34px; }
+.comparer .boutons { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.tache { padding: 8px 12px; background: var(--panneau2); border: 1px solid var(--bord); border-radius: 8px; margin-top: 10px; }
+.tache.erreur { border-color: var(--rouge); color: #f0a8a3; }
+.form-voix { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.form-voix input[type=text] { background: var(--panneau2); border: 1px solid var(--bord); border-radius: 6px; padding: 6px 8px; max-width: 360px; }
+.exemples button { font-size: 12.5px; padding: 2px 8px; margin: 2px 4px 2px 0; }
 .toast { position: fixed; bottom: 20px; right: 20px; background: var(--panneau2); border: 1px solid var(--bord); padding: 10px 14px; border-radius: 8px; box-shadow: 0 4px 18px #0008; }
