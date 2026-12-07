@@ -70,6 +70,10 @@ button.valide { background: #24452a; border-color: var(--vert); color: #b8e6bb; 
 .aide { color: var(--doux); font-size: 12.5px; }
 kbd { background: var(--panneau2); border: 1px solid var(--bord); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-size: 12px; font-family: Consolas, monospace; }
 .lien-voix { white-space: nowrap; }
+button.alerte { border-color: var(--orange); color: #f3b27a; }
+.propositions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 6px; }
+.proposition { background: var(--panneau2); border: 1px solid var(--bord); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.proposition .texte-prop { font-size: 15px; }
 .badge.ancienne { color: var(--orange); border-color: #5a3d22; }
 /* Page Voix */
 .comparer { overflow-x: auto; }

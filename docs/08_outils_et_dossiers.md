@@ -19,6 +19,8 @@
 | `hauteur.py` | Hauteur médiane d'un wav |
 | `convertir_voix.py` / `convertir_voix.bat` | Conversion `Mes_enregistrements\` → voix du narrateur (CosyVoice3) |
 | `test_cosyvoice.py` | Test de synthèse CosyVoice3 |
+| `intonation.py` | Essai « fiche d'intonation » (Whisper + Ollama qwen3:8b + CosyVoice3) → `Test_Voix\Intonation\` |
+| `test_emotion_fr.py` | Essai émotion sans accent (consigne FR, émotion par l'exemple) → `Test_Voix\Emotion_FR\` |
 | `creer_voix.py` | Invente des voix candidates par description (Qwen VoiceDesign) ; lancé par la page « Voix » du studio |
 | `generer_voix.py` / `lancer_generation.bat` | Génération en masse **Qwen** (ancien moteur, à adapter). **Ne pas lancer sans décision** |
 | `aligner.py`, `test_aligne.py` | Alignement avec étirement (rejeté, conservé pour mémoire) |

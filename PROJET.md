@@ -24,8 +24,11 @@ gratuitement le résultat sous forme de mod.
 - ✅ Guide complet de réutilisation et LISEZMOI pour les joueurs (`Mod_build\LISEZMOI.txt`).
 - ✅ Dépôt GitHub public : https://github.com/juste-un-gars/stanley-parable-vf (outils et docs, sans fichiers du jeu).
 - ✅ **Page « Voix du narrateur »** : créer des voix candidates par description, les tester, choisir celle du projet, tout refaire avec, supprimer le reste (testée : 1 voix + 6 tests en 2 min).
+- ✅ Essais d'intonation et d'émotion (2026-12-07) : versions IA en neutre (voir [03](docs/03_synthese_vocale.md)).
+- ✅ Studio : bouton « ✂ Proposer plus court » (qwen3:8b via Ollama).
+- 🔜 **Prochaine session : mode ElevenLabs v4** (décision de principe de l'utilisateur, rien de construit) — voir [07](docs/07_problemes_et_pistes.md#piste-elevenlabs-v4-prochaine-session).
 - ⏳ V2 du studio (partie 2) : relecture synchronisée avec la bande, déplacement des mots sur la bande.
-- ⏳ Plus tard : génération IA en masse (à adapter à CosyVoice3), export, réintégration dans le jeu.
+- ⏳ Plus tard : génération en masse (avec feu vert explicite), export, réintégration dans le jeu.
 
 ## Sommaire
 
@@ -54,6 +57,8 @@ gratuitement le résultat sous forme de mod.
 | 2026-11-23 | Étirement rubberband rejeté (écho) | [04](docs/04_timing.md) |
 | 2026-11-23 | CosyVoice3 retenu à la place de Qwen (plus vivant) | [03](docs/03_synthese_vocale.md) |
 | 2026-11-23 | Conversion de voix : garder l'intonation enregistrée (« direct ») | [05](docs/05_conversion_voix.md) |
+| 2026-12-07 | Studio : bouton « ✂ Proposer plus court » (qwen3:8b via Ollama, local) ; propositions à relire, jamais enregistrées sans validation | [06](docs/06_studio_enregistrement.md) |
+| 2026-12-07 | Versions IA en **neutre** : les consignes d'émotion de CosyVoice3 donnent un accent anglais ; consigne en français rejetée (lue à voix haute) ; émotion « par l'exemple » sans accent mais intonation imparfaite. Répliques trop longues : raccourcir plutôt qu'accélérer | [03](docs/03_synthese_vocale.md) |
 | 2026-11-23 | Voix du narrateur changeable pour tout le projet : bibliothèque de voix inventées (jamais d'import audio), tests sur 6 répliques témoins, « Tout refaire » sur demande, suppression définitive pour libérer de la place | [06](docs/06_studio_enregistrement.md) |
 | 2026-11-23 | Dépôt GitHub public sous licence MIT (code et docs ; ni le jeu, ni ses voix, ni ses textes) | [08](docs/08_outils_et_dossiers.md) |
 | 2026-11-23 | Réintégration par un mod MelonLoader (StanleyVF) sans modifier les fichiers du jeu ; voix en Ogg Vorbis au volume de l'anglais | [09](docs/09_reintegration_jeu.md) |

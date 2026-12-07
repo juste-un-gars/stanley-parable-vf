@@ -338,8 +338,10 @@ async function pageReplique(nom) {
       <div class="ligne-ctrl">
         <button id="b-sauver-texte" disabled>💾 Enregistrer le texte</button>
         <button id="b-revenir" ${rep.modifie ? '' : 'disabled'}>↺ Revenir au texte officiel</button>
+        <button id="b-raccourcir" title="L'IA de texte locale (qwen3) propose des versions plus courtes ; rien n'est enregistré sans toi">✂ Proposer plus court</button>
         <span class="aide" id="info-texte"></span>
       </div>
+      <div id="propositions"></div>
     </div>
 
     <div class="bloc">
@@ -401,6 +403,7 @@ async function pageReplique(nom) {
   }
   function majEstimation(est) {
     const d = rep.duree_en, e = d ? (est - d) / d : 0;
+    $('#b-raccourcir').classList.toggle('alerte', e > 0.15);     // texte trop long : la voix IA sonnerait précipitée
     $('#estimation').innerHTML = `Durée estimée du français : <b class="${classeEstimation(e)}">≈ ${fmt(est)}</b>
       pour ${fmt(d)} en anglais (${e >= 0 ? '+' : ''}${Math.round(e * 100)} %)`;
   }
@@ -423,6 +426,34 @@ async function pageReplique(nom) {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revenir: true }) });
     $('#b-sauver-texte').disabled = true; $('#b-revenir').disabled = true;
     cacheListe = null; afficherSegments(); toast('Texte officiel rétabli');
+  };
+
+  /* ---- aide au raccourcissement (IA de texte locale) : remplit les champs, l'enregistrement reste manuel */
+  $('#b-raccourcir').onclick = async () => {
+    const b = $('#b-raccourcir'), zone = $('#propositions');
+    b.disabled = true;
+    zone.innerHTML = '<div class="aide" style="margin-top:8px">⏳ L\'IA de texte cherche des versions plus courtes… (la 1re fois, chargement : ~30 s)</div>';
+    try {
+      const r = await api(`/api/replique/${encodeURIComponent(nom)}/raccourcir`, { method: 'POST' });
+      const d = r.duree_en;
+      zone.innerHTML = `<div class="propositions">${r.propositions.map((p, i) => {
+        const e = (p.estimation - d) / d;
+        return `<div class="proposition"><div><span class="badge">${p.type === 'courte' ? 'plus courte' : p.type === 'legere' ? 'légère' : esc(p.type)}</span>
+            <b class="${classeEstimation(e)}">≈ ${fmt(p.estimation)}</b> <span class="aide">pour ${fmt(d)} en anglais (${e >= 0 ? '+' : ''}${Math.round(e * 100)} %)</span></div>
+          <div class="texte-prop">${p.segments.map(s => esc(s)).join(' <span class="aide">|</span> ')}</div>
+          <div class="aide">${esc(p.explication)}</div>
+          <button class="petit" data-i="${i}">Utiliser cette version</button></div>`;
+      }).join('')}</div>
+        <div class="aide">Actuel : ≈ ${fmt(r.estimation_actuelle)}. « Utiliser » remplit les champs : relis, retouche si besoin, puis 💾 Enregistrer le texte. Le texte officiel reste récupérable.</div>`;
+      zone.onclick = e => {
+        const x = e.target.closest('button[data-i]'); if (!x) return;
+        const p = r.propositions[+x.dataset.i];
+        $('#segments').querySelectorAll('textarea').forEach((ta, k) => { ta.value = p.segments[k]; });
+        texteChange();
+        toast('Proposition copiée dans les champs : relis puis 💾 Enregistrer le texte', 3500);
+      };
+    } catch (err) { zone.innerHTML = `<div class="aide mauvais" style="margin-top:8px">Erreur : ${esc(err.message)}</div>`; }
+    b.disabled = false;
   };
 
   /* ---- notes */

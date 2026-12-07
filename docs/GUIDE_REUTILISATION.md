@@ -193,6 +193,10 @@ Cela prend quelques minutes et ne demande pas la carte graphique. Résultat : `A
 
 Raccourcis : `Espace` enregistrer / arrêter, `R` réécouter, `Échap` annuler, `←` `→` réplique précédente / suivante.
 
+**Raccourcir une réplique trop longue** (bouton « ✂ Proposer plus court », orange quand le français dépasse l'anglais de plus de 15 %) :
+il faut **Ollama** (`winget install Ollama.Ollama`) et le modèle `qwen3:8b` (`ollama pull qwen3:8b`, ≈ 5 Go, Apache 2.0).
+Deux propositions s'affichent avec leur durée ; « Utiliser cette version » remplit les champs, on relit puis on enregistre le texte.
+
 **Changer la voix du narrateur** (lien « 🗣️ Voix du narrateur » en haut à droite) :
 1. Décrire la voix voulue (âge, timbre, ton, débit…) et cliquer sur **✨ Créer**. Qwen3-TTS VoiceDesign invente 1 à 4 voix candidates, puis les teste sur 6 répliques témoins. Compter environ 2 minutes par voix. Il faut l'environnement `outil_tts\.venv` avec `qwen-tts` (installé à la section 5). Au premier usage, le modèle VoiceDesign (≈ 4 Go) se télécharge dans `outil_tts\modeles\`.
 2. Comparer dans le tableau : chaque voix dit les mêmes répliques, en IA et en conversion de tes prises, à côté de l'anglais.

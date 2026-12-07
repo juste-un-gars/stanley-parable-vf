@@ -128,6 +128,19 @@ Un mini site web **local** pour enregistrer soi-même les répliques, comme dans
   - conversion d'une prise de 4,5 s : 18,6 s, chargement du modèle compris. Durée conservée, fin de parole 4,24 s contre 4,22 s pour la prise ;
   - version IA « joyeux » : 14,7 s pour 4 essais. Vitesse plafonnée à ×0,80, 4,34 s contre 4,75 s en anglais (texte FR plus court).
 
+## Aide au raccourcissement — ajoutée le 2026-12-07
+
+Quand le français est nettement plus long que l'anglais, la voix IA sonne précipitée (vitesse ×1,26 à ×1,30) : il faut raccourcir le texte, pas accélérer.
+
+- Bouton **« ✂ Proposer plus court »** dans le bloc Texte. Il devient **orange** quand l'estimation dépasse l'anglais de plus de 15 %.
+- Le serveur (`POST /api/replique/<nom>/raccourcir`) demande à **qwen3:8b** (Ollama, local, Apache 2.0) deux versions : « légère » et « plus courte ».
+  - Même découpage en sous-titres (un morceau par `<split>`), avec la durée anglaise et une cible de lettres par morceau (13 lettres/s).
+  - Consigne : garder tout le sens, le ton du narrateur, le vouvoiement et les noms propres ; recopier les passages entre `*…*` et `<…>`.
+- Chaque proposition affiche sa durée estimée ; **« Utiliser cette version » remplit seulement les champs**. On relit, on retouche, puis « 💾 Enregistrer le texte ». Le texte officiel reste récupérable.
+- Environ 3 s par demande (30 s la première fois, chargement du modèle). Le mode réflexion de qwen3 (`?reflechir=1`) est 3 à 4 fois plus lent et n'a pas fait mieux à l'essai.
+- Qualité constatée : utile comme point de départ, mais les propositions perdent parfois une nuance (ex. « quelque chose ») : **toujours relire**.
+- Si Ollama n'est pas lancé, le studio l'indique.
+
 ## Page « Voix du narrateur » (#/voix) — construite le 2026-11-23
 
 But : pouvoir **changer la voix du narrateur pour tout le projet**, après l'avoir essayée, et supprimer ce qui ne plaît pas.

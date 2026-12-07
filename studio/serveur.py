@@ -395,6 +395,83 @@ async def modifier_texte(nom: str, request: Request):
     return detail(nom)
 
 
+# ---------------------------------------------------------------- aide au raccourcissement (Ollama, IA de texte locale)
+OLLAMA = "http://127.0.0.1:11434/api/generate"
+MODELE_TEXTE = "qwen3:8b"          # Apache 2.0, tourne en local avec Ollama
+SEUIL_TROP_LONG = 1.15             # au-delà de +15 % sur la durée anglaise, la voix IA sonne précipitée
+
+CONSIGNE_RACCOURCIR = """Tu es adaptateur de doublage pour le jeu vidéo The Stanley Parable. Le narrateur est un conteur britannique
+pince-sans-rire, ironique et posé ; il vouvoie Stanley. On double en français une réplique dont la traduction est trop longue
+pour la durée de la voix anglaise. Propose deux versions plus courtes.
+
+Règles :
+- garde TOUT le sens (chaque information et chaque intention de l'original doit rester), le ton, l'humour et le registre
+  du narrateur ; n'ajoute aucune idée ; garde les noms propres et le vouvoiement ; ne change pas le sens d'un verbe ;
+- un français naturel, à l'oral, qu'un comédien dirait ;
+- le texte est découpé en morceaux (un morceau = un sous-titre, calé sur un moment de la voix anglaise) : rends EXACTEMENT
+  le même nombre de morceaux, dans le même ordre, chacun traduisant le même passage que l'original ;
+- recopie tels quels les passages entre astérisques (*...*) ou entre chevrons (<...>) ;
+- version "legere" : on enlève juste ce qu'il faut (mots superflus, tournures plus courtes) pour tenir à peu près dans la cible ;
+- version "courte" : plus resserrée, nettement sous la cible.
+
+Réponds en JSON : {"propositions": [{"type": "legere", "morceaux": ["...", "..."], "explication": "..."},
+                                    {"type": "courte", "morceaux": ["...", "..."], "explication": "..."}]}
+"explication" : une phrase courte en français sur ce qui a été coupé."""
+
+
+def _ollama_json(prompt, temperature=0.4, reflechir=False):
+    import urllib.request, urllib.error
+    corps = json.dumps({"model": MODELE_TEXTE, "prompt": prompt, "format": "json", "stream": False, "think": reflechir,
+                        "options": {"temperature": temperature, "num_ctx": 4096}, "keep_alive": "2m"}).encode()
+    try:
+        r = urllib.request.urlopen(urllib.request.Request(OLLAMA, data=corps, headers={"Content-Type": "application/json"}),
+                                   timeout=300)
+    except urllib.error.URLError:
+        raise HTTPException(503, "Ollama ne répond pas : lance-le (application Ollama) et vérifie que le modèle "
+                                 f"{MODELE_TEXTE} est installé (ollama pull {MODELE_TEXTE})")
+    return json.loads(json.loads(r.read())["response"])
+
+
+@app.post("/api/replique/{nom}/raccourcir")
+def raccourcir(nom: str, reflechir: int = 0):   # ?reflechir=1 : mode réflexion de qwen3 (3 à 4 fois plus lent, pas mieux à l essai)
+    """Propose deux versions plus courtes du texte actuel (même découpage en sous-titres). Rien n'est enregistré :
+    la page remplit les champs, l'utilisateur relit et clique sur « Enregistrer le texte »."""
+    rep = rep_ou_404(nom)
+    with closing(db()) as c:
+        brut = texte_courant(c, nom)
+    segs = segments(brut)
+    d_en = duree_en(rep) or 5.0
+    cible_cars = int(d_en * CARS_PAR_SECONDE)
+    bornes = [s["debut"] for s in segs[1:]] + [d_en]
+    lignes = []
+    for k, s in enumerate(segs):
+        duree_seg = max(0.3, bornes[k] - s["debut"])
+        cars = len(re.sub(r"[^\wÀ-ÿ]", "", a_lire(s["texte"])))
+        lignes.append(f"  morceau {k + 1} ({duree_seg:.1f} s en anglais, {cars} lettres, cible ≈ {int(duree_seg * CARS_PAR_SECONDE)}) : {s['texte']}")
+    en = [a_lire(s["texte"]) for s in segments(rep["en"])]
+    cars_actuels = len(re.sub(r"[^\wÀ-ÿ]", "", a_lire(brut)))
+    prompt = (CONSIGNE_RACCOURCIR
+              + f"\n\nVoix anglaise : {d_en:.1f} s. Texte anglais : {' / '.join(en)}"
+              + f"\nCible totale : environ {cible_cars} lettres (le français actuel en a {cars_actuels})."
+              + f"\nFrançais actuel, {len(segs)} morceau(x) :\n" + "\n".join(lignes))
+    propositions = []
+    for essai in range(2):
+        res = _ollama_json(reflechir=bool(reflechir), prompt=prompt if not essai else prompt + f"\nATTENTION : chaque proposition doit avoir exactement {len(segs)} morceau(x).")
+        for p in res.get("propositions", []):
+            m = p.get("morceaux")
+            if isinstance(m, list) and len(m) == len(segs) and all(isinstance(x, str) for x in m):
+                b = "".join((f"<split={segs[k]['debut']:g}>" if k else "") + x.strip() for k, x in enumerate(m))
+                est = estimer_duree(b)
+                propositions.append({"type": p.get("type", ""), "segments": [x.strip() for x in m],
+                                     "texte": a_lire(b), "estimation": est, "explication": p.get("explication", "")})
+        if propositions:
+            break
+    if not propositions:
+        raise HTTPException(502, "L'IA de texte n'a pas rendu de proposition utilisable : réessaie")
+    return {"duree_en": d_en, "estimation_actuelle": estimer_duree(brut), "seuil": SEUIL_TROP_LONG,
+            "propositions": sorted(propositions, key=lambda p: -p["estimation"])}
+
+
 @app.put("/api/replique/{nom}/notes")
 async def modifier_notes(nom: str, request: Request):
     rep_ou_404(nom)

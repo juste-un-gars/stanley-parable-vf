@@ -32,6 +32,31 @@ avec `outil_tts\creer_voix.py` (Qwen3-TTS VoiceDesign), toujours sur la même ph
   - `instruct` (joyeux / fort / colère) : 123–141 Hz, plage jusqu'à 88–237 Hz. **Nettement plus vivant** (confirmé à l'écoute) ;
   - balises de rire `<laughter>` / `[laughter]` : la génération plante souvent (3 prises vides sur 4). Elle est relancée automatiquement en cas d'échec.
 
+## Émotion et intonation : essais du 2026-12-07
+
+But : garder le jeu de l'anglais dans les versions IA, sans cloner la voix originale (l'anglais sert seulement de mesure).
+
+**Essai 1 — fiche d'intonation** (`outil_tts\intonation.py`, 10 répliques, page `Test_Voix\Intonation\ecoute.html`) :
+- analyse de l'anglais : mots horodatés (Whisper medium.en), appuis (volume, hauteur, durée), pauses, débit, fin montante ;
+- report sur le français par **qwen3:8b** (Ollama, Apache 2.0) : balises `<strong>` sur les mots appuyés, ponctuation aux pauses, choix de l'émotion ;
+- versions A (simple, neutre), B (fiche), C (fiche + meilleur de 4 tirages selon une note de ressemblance automatique).
+- **Verdict de l'utilisateur : A (neutre) est souvent meilleur.** B et C ont souvent un **accent anglais**.
+- Cause trouvée à l'écoute : **les consignes d'émotion** (colère, fort, joyeux : `inference_instruct2`, consignes écrites en anglais/chinois) donnent l'accent anglais ; le neutre n'en a pas.
+  ⚠ Le menu d'émotion du bloc « Version IA » du studio utilise ces mêmes consignes : **rester en neutre**.
+- Défaut corrigé : les balises `<strong>` collaient les mots voisins (« n'est-ce</strong>pas »).
+- La note de ressemblance automatique ne détecte pas l'accent : elle ne peut pas choisir seule.
+
+**Essai 2 — émotion sans accent** (`outil_tts\test_emotion_fr.py`, 3 répliques, page `Test_Voix\Emotion_FR\ecoute.html`) :
+- N = neutre ; F = consigne d'émotion écrite en français ; E = émotion **par l'exemple** (référence = prise de l'utilisateur en colère, Con1-3_00, convertie dans la voix du narrateur).
+- **F rejeté** : le modèle **lit la consigne à voix haute** (« avec un accent français natif… ») et traîne.
+- **E** : pas d'accent, durées très proches de l'anglais, mais **intonation encore imparfaite**.
+- **N reste un peu meilleur.**
+
+**Conclusion** : pour l'instant, version IA = **neutre** ; les répliques expressives passent par l'enregistrement et la conversion.
+Piste à creuser plus tard : une petite bibliothèque d'extraits par émotion (prises converties) pour l'émotion « par l'exemple ».
+
+**Autre constat — répliques trop longues** : quand le français est bien plus long que l'anglais (ex. `Apartment_1_02`, vitesse ×1,26 à ×1,30), toutes les versions sonnent précipitées : il faut **raccourcir le texte**, pas accélérer.
+
 ## Ancien moteur : Qwen3-TTS-12Hz-1.7B-Base (remplacé)
 
 - Environnement : `outil_tts\.venv` (Python 3.12, PyTorch 2.11 + CUDA 12.8, paquet `qwen-tts`). Modèles dans `outil_tts\modeles\hub`.
